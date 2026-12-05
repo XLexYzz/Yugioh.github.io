@@ -16,7 +16,7 @@
         const lista = [...datos.mazos.values()]
             .filter(m => m.partidas >= min)
             .filter(m => conDudosos || !m.dudoso)
-            .filter(m => !q || normalizar(m.visible).includes(q));
+            .filter(m => !q || normalizar(m.visible).includes(q) || normalizar(m.jugador || '').includes(q));
         const cmp = {
             victorias: (a, b) => b.victorias - a.victorias || b.porcentaje - a.porcentaje,
             porcentaje: (a, b) => b.porcentaje - a.porcentaje || b.partidas - a.partidas,
@@ -37,7 +37,7 @@
         body.innerHTML = lista.map((m, i) => `
             <tr data-mazo="${esc(m.nombre)}" class="${m.nombre === seleccionado ? 'is-selected' : ''}" tabindex="0" aria-selected="${m.nombre === seleccionado}">
                 <td class="col-pos">${i + 1}</td>
-                <td class="col-deck">${TORNEOS.avatar(m.nombre)}<span class="deck-name">${TORNEOS.etiqueta(m.nombre)}</span></td>
+                <td class="col-deck">${TORNEOS.avatar(m.nombre)}<span class="deck-name">${TORNEOS.etiqueta(m.nombre)}${m.jugador ? `<small class="deck-owner">${esc(m.jugador)}</small>` : ''}</span></td>
                 <td class="col-num">${m.torneos}</td>
                 <td class="col-num"><b class="w">${m.victorias}</b>–<span class="l">${m.derrotas}</span></td>
                 <td class="col-pct"><div class="col-pct-inner"><span class="pct-bar"><i style="width:${(m.porcentaje * 100).toFixed(1)}%"></i></span><span>${TORNEOS.pct(m.porcentaje)}</span></div></td>
@@ -98,6 +98,7 @@
                     <h2>${esc(m.visible)}</h2>
                     ${info ? `<span class="tier-chip tier-${info.nivel}">${esc(info.nivelNombre)}</span>` : ''}
                 </div>
+                ${m.jugador ? `<p class="deck-owner-line">Lo lleva <button type="button" class="ed-link" data-jugador="${esc(m.jugador)}">${esc(m.jugador)}</button></p>` : ''}
                 ${m.dudoso ? `<p class="pending-note">Este nombre describe la ilustración del bracket: falta confirmar qué mazo es. <a href="./editor.html">Corregirlo en el editor</a></p>` : ''}
                 <div class="scoreline" aria-label="${m.victorias} victorias y ${m.derrotas} derrotas">
                     <span class="score-w">${m.victorias}</span><span class="score-sep">–</span><span class="score-l">${m.derrotas}</span>
@@ -134,6 +135,47 @@
         }
     }
 
+    // Ranking de jugadores: suma lo que han hecho todos sus mazos
+    // Mazos de un jugador como imágenes: primero los que más han ganado
+    function galeria(j) {
+        const orden = [...j.mazos].sort((a, b) => {
+            const x = datos.mazos.get(a), y = datos.mazos.get(b);
+            return (y?.titulos || 0) - (x?.titulos || 0) || (y?.victorias || 0) - (x?.victorias || 0);
+        });
+        return orden.map(n => {
+            const m = datos.mazos.get(n);
+            const titulos = m?.titulos ? `<span class="player-deck-titles" title="${m.titulos} ${m.titulos === 1 ? 'título' : 'títulos'}">${m.titulos}</span>` : '';
+            return `<a class="player-deck" href="#mazo=${encodeURIComponent(n)}" title="${esc(TORNEOS.visible(n))}">
+                ${TORNEOS.avatar(n, 'player-deck-img')}${titulos}
+                <span class="player-deck-name">${esc(TORNEOS.visible(n))}</span>
+            </a>`;
+        }).join('');
+    }
+
+    function pintarJugadores() {
+        const lista = [...datos.jugadores.values()].sort((a, b) => b.titulos - a.titulos || b.victorias - a.victorias || b.porcentaje - a.porcentaje);
+        $('playersBox').hidden = !lista.length;
+        $('playersBody').innerHTML = lista.map((j, i) => `
+            <tr class="player-row" data-jugador="${esc(j.nombre)}" tabindex="0">
+                <td class="col-pos">${i + 1}</td>
+                <td class="col-player"><strong>${esc(j.nombre)}</strong><small>${j.mazos.size} ${j.mazos.size === 1 ? 'mazo' : 'mazos'}</small></td>
+                <td class="col-num">${j.torneos.size}</td>
+                <td class="col-num"><b class="w">${j.victorias}</b>–<span class="l">${j.derrotas}</span></td>
+                <td class="col-pct"><div class="col-pct-inner"><span class="pct-bar"><i style="width:${(j.porcentaje * 100).toFixed(1)}%"></i></span><span>${TORNEOS.pct(j.porcentaje)}</span></div></td>
+                <td class="col-num">${j.titulos ? `<span class="titles">${j.titulos}</span>` : '<span class="zero">0</span>'}</td>
+            </tr>
+            <tr class="player-decks-row">
+                <td colspan="6"><div class="player-decks">${galeria(j)}</div></td>
+            </tr>`).join('');
+    }
+
+    // Filtra el ranking de mazos por un jugador
+    function verJugador(nombre) {
+        $('statsSearch').value = nombre;
+        pintarTabla();
+        $('statsSearch').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
     function elegir(nombre, desplazar) {
         ficha(nombre);
         if (desplazar && matchMedia('(max-width: 980px)').matches) {
@@ -163,6 +205,19 @@
         }
         destacados();
         pintarTabla();
+        pintarJugadores();
+        $('playersBody').addEventListener('click', (e) => {
+            const tr = e.target.closest('tr[data-jugador]');
+            if (tr) verJugador(tr.dataset.jugador);
+        });
+        $('playersBody').addEventListener('keydown', (e) => {
+            const tr = e.target.closest('tr[data-jugador]');
+            if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); verJugador(tr.dataset.jugador); }
+        });
+        $('deckPanel').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-jugador]');
+            if (b) verJugador(b.dataset.jugador);
+        });
 
         ['statsSearch', 'statsSort', 'statsMin', 'statsPending'].forEach(id => $(id).addEventListener('input', pintarTabla));
         body.addEventListener('click', (e) => {

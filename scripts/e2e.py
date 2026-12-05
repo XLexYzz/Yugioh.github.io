@@ -93,24 +93,26 @@ with sync_playwright() as p:
     total = page.locator(".tm-pool .tm-chip").count()
     n_decks = open(os.path.join(RAIZ, "datos", "tierlist.js"), encoding="utf-8").read().count('"imagen":')
     check(total == n_decks, f"{n_decks} decks en el pool ({total})")
-    page.evaluate("window.scrollTo({top: document.querySelector('#tiermaker').getBoundingClientRect().top + scrollY - 160, behavior: 'instant'})")
+    # El último nivel queda justo encima del pool (con 7 niveles el primero no cabe en pantalla a la vez)
+    ultimo = page.locator(".tm-row").count() - 1
+    destino = page.locator(f".tm-drop[data-row='{ultimo}']")
+    page.evaluate(f"window.scrollTo({{top: document.querySelector(\".tm-drop[data-row='{ultimo}']\").getBoundingClientRect().top + scrollY - 160, behavior: 'instant'}})")
     page.wait_for_timeout(300)
     chip = page.locator(".tm-pool .tm-chip").first
-    destino = page.locator(".tm-drop[data-row='0']")
     cb = chip.bounding_box(); db = destino.bounding_box()
     page.mouse.move(cb["x"] + 20, cb["y"] + 20); page.mouse.down()
     page.mouse.move(cb["x"] + 60, cb["y"] - 40, steps=5)
     page.mouse.move(db["x"] + 80, db["y"] + 40, steps=10)
     page.mouse.up()
-    check(page.locator(".tm-drop[data-row='0'] .tm-chip").count() == 1, "arrastrar deck al nivel S")
+    check(destino.locator(".tm-chip").count() == 1, "arrastrar deck al último nivel")
     # Teclado
     page.locator(".tm-pool .tm-chip").first.focus()
     page.keyboard.press("3")
-    check(page.locator(".tm-drop[data-row='2'] .tm-chip").count() == 1, "tecla 3 mueve al nivel B")
+    check(page.locator(".tm-drop[data-row='2'] .tm-chip").count() == 1, "tecla 3 mueve al tercer nivel")
     # Tocar y colocar
     page.locator(".tm-pool .tm-chip").first.click()
     page.locator(".tm-drop[data-row='4']").click(position={"x": 400, "y": 30})
-    check(page.locator(".tm-drop[data-row='4'] .tm-chip").count() == 1, "clic + clic coloca en D")
+    check(page.locator(".tm-drop[data-row='4'] .tm-chip").count() == 1, "clic + clic coloca en el quinto nivel")
     page.click("#tmPreset")
     check(page.locator(".tm-pool .tm-chip").count() == 0, "preset reparte todos los decks")
     page.reload(); page.wait_for_load_state("networkidle")
@@ -276,8 +278,50 @@ with sync_playwright() as p:
     esperados = len({n for t in DATOS["torneos"] for p in t["partidas"] for n in (p[1], p[2]) if n.startswith("?")})
     check(pendientes == esperados, f"panel: {esperados} nombres por confirmar ({pendientes})")
 
-    # Torneo nuevo: inscripción -> cuadro con pases directos -> resultados
+    # Jugadores de los mazos (también los de torneos antiguos)
+    page.click("#jugadores summary")
+    fila_kaiba = page.locator(".ed-owner[data-mazo='Kaiba']")
+    fila_kaiba.locator(".ed-owner-input").fill("")
+    fila_kaiba.locator(".ed-owner-input").dispatch_event("change")
+    check("sin jugador" in page.inner_text("#edOwnersCount") and "is-missing" in (fila_kaiba.get_attribute("class") or ""),
+          "jugadores: quitar un jugador y contador de mazos sin jugador")
+    fila_kaiba.locator(".ed-owner-input").fill("Ana")
+    fila_kaiba.locator(".ed-owner-input").dispatch_event("change")
+    check("is-missing" not in (fila_kaiba.get_attribute("class") or ""), "jugadores: asignar un jugador a mano")
+    page.click("#edOwnersPasteToggle")
+    page.fill("#edOwnersPasteText", "Luis: Yusei, Jack\nesto no vale")
+    page.click("#edOwnersPasteAdd")
+    check(page.locator(".ed-owner[data-mazo='Yusei'] .ed-owner-input").input_value() == "Luis"
+          and page.locator(".ed-owner[data-mazo='Jack'] .ed-owner-input").input_value() == "Luis",
+          "jugadores: pegar una lista asigna varios mazos")
+    check(page.input_value("#edOwnersPasteText") == "esto no vale", "jugadores: las líneas que no se entienden se quedan")
+    page.check("#edOwnersMissing")
+    check(page.locator(".ed-owner[data-mazo='Kaiba']").count() == 0, "jugadores: filtro de los que no tienen jugador")
+    page.uncheck("#edOwnersMissing")
+    borrador = page.evaluate("JSON.parse(localStorage.getItem('xyz-torneos-borrador'))")
+    check((borrador.get("jugadores") or {}).get("Kaiba") == "Ana" and borrador["jugadores"].get("Jack") == "Luis", "jugadores: se guardan en el borrador")
+
+    # Sorteo: dos mazos del mismo jugador no se cruzan en primera ronda (se repite por el azar)
     page.on("dialog", lambda d: d.accept())
+    limpios = 0
+    for _ in range(5):
+        page.click("#edNew")
+        page.fill("#edNewName", "Sorteo de prueba")
+        page.click("#edNewForm button[type=submit]")
+        page.wait_for_selector("#edPasteToggle")
+        page.click("#edPasteToggle")
+        page.fill("#edPasteText", "Ana - Kaiba\nAna - Nash\nLuis - Yusei\nLuis - Jack")
+        page.click("#edPasteAdd")
+        page.check("input[name=edOrder][value=aleatorio]")
+        page.click("#edGenerate")
+        de = {"Kaiba": "Ana", "Nash": "Ana", "Yusei": "Luis", "Jack": "Luis"}
+        cruces = [[m.locator(".ed-deck[data-lado='1']").input_value(), m.locator(".ed-deck[data-lado='2']").input_value()]
+                  for m in page.locator(".ed-match").all()]
+        limpios += len(cruces) == 2 and all(de[a] != de[b] for a, b in cruces)
+        page.click("#edDelete")
+    check(limpios == 5, f"sorteo: nunca cruza mazos del mismo jugador en primera ronda ({limpios}/5)")
+
+    # Torneo nuevo: inscripción -> cuadro con pases directos -> resultados
     page.click("#edNew")
     page.fill("#edNewName", "Torneo de prueba")
     page.click("#edNewForm button[type=submit]")
@@ -292,6 +336,8 @@ with sync_playwright() as p:
     check(page.locator(".ed-match").count() == 1, "panel: cuadro de 8 con 3 pases (1 partida en primera ronda)")
     page.locator(".ed-match").first.locator(".ed-win[data-g='1']").click()   # gana Crow
     check(page.locator(".ed-match").count() == 3, "panel: la segunda ronda se crea sola")
+    check(page.locator(".ed-match .ed-del").count() == 0 and page.locator("[data-add]").count() == 0,
+          "panel: con cuadro generado no se añaden ni borran partidas a mano")
     for _ in range(2):
         abiertas = page.locator(".ed-match.is-open")
         abiertas.first.locator(".ed-win[data-g='0']").click()
@@ -315,7 +361,25 @@ with sync_playwright() as p:
     page.set_input_files("#tlImage", ruta_png)
     page.wait_for_selector("#tlPreview img")
     page.click("#tlAddForm button[type=submit]")
-    check(page.locator(".tl-row", has_text="").filter(has=page.locator(".tl-new")).count() == 1, "panel: deck nuevo en la tierlist")
+    nuevo = page.locator("#tlLevels .tm-chip").filter(has=page.locator(".tl-new"))
+    check(nuevo.count() == 1 and page.locator("#tlLevels .tm-drop[data-nivel='grade1'] .tl-new").count() == 1, "panel: deck nuevo en la tierlist")
+    # Tablero: elegir, mover con teclado, arrastrar y renombrar
+    nuevo.click()
+    check(page.locator("#tlEdit").is_visible() and page.input_value("#tlEditName") == "Deck de prueba", "panel: elegir deck abre la edición")
+    page.locator("#tlLevels .tm-chip.is-selected").press("1")
+    check(page.locator("#tlLevels .tm-drop[data-nivel='nah'] .tl-new").count() == 1, "panel: tecla 1 lo pasa al primer nivel")
+    chip = page.locator("#tlLevels .tm-chip.is-selected")
+    chip.scroll_into_view_if_needed()
+    destino = page.locator("#tlLevels .tm-drop[data-nivel='special']")
+    cb = chip.bounding_box(); db = destino.bounding_box()
+    page.mouse.move(cb["x"] + 20, cb["y"] + 20); page.mouse.down()
+    page.mouse.move(cb["x"] + 60, cb["y"] + 60, steps=5)
+    page.mouse.move(db["x"] + 30, db["y"] + 30, steps=10)
+    page.mouse.up()
+    especiales = page.locator("#tlLevels .tm-drop[data-nivel='special'] .tm-chip span").all_inner_texts()
+    check(especiales[:1] == ["Deck de prueba"], f"panel: arrastrar a otro nivel y posición ({especiales[:2]})")
+    page.fill("#tlEditName", "Deck renombrado"); page.press("#tlEditName", "Enter")
+    check(page.locator("#tlLevels .tm-chip", has_text="Deck renombrado").count() == 1, "panel: renombrar deck")
 
     # Banlist: subir un archivo nuevo y añadir una carta buscándola (API de cartas simulada)
     BAN_RUTA = os.path.join(RAIZ, "banlist", "Untitled Banlist.lflist.conf")
@@ -346,7 +410,7 @@ with sync_playwright() as p:
     page.wait_for_selector(".ban-column")
     check("Ash Blossom" in page.inner_text(".ban-limited") and "borrador" in page.inner_text("#banUpdated"), "web con borrador: banlist con la carta nueva")
     page.goto(f"{BASE}/porfolio/tierlist.html"); page.wait_for_load_state("networkidle")
-    fig_nueva = page.locator(".tierlist-category[data-tier=grade1] figure", has_text="Deck de prueba")
+    fig_nueva = page.locator(".tierlist-category[data-tier=special] figure", has_text="Deck renombrado")
     check(fig_nueva.count() == 1 and fig_nueva.locator("img").get_attribute("src").startswith("data:image/"), "web con borrador: deck nuevo en la tierlist")
     page.goto(f"{BASE}/index.html"); page.wait_for_load_state("networkidle")
     page.wait_for_selector("#heroNext:not([hidden])")
@@ -357,6 +421,15 @@ with sync_playwright() as p:
     page.locator(".tour-picker [role=tab]", has_text="Torneo de prueba").click()
     check("KAIBA" in page.inner_text(".tour-champ").upper(), "web con borrador: campeón del torneo nuevo")
     page.screenshot(path=f"{OUT}/d-torneo-nuevo.png")
+    page.locator(".tour-picker [role=tab]", has_text="Torneo 1").first.click()
+    check("Ana" in page.inner_text(".tour-view") and "Luis" in page.inner_text(".tour-view"), "web con borrador: jugadores en un torneo antiguo")
+    page.goto(f"{BASE}/porfolio/estadisticas.html"); page.wait_for_load_state("networkidle")
+    page.wait_for_selector("#playersBox:not([hidden])")
+    check("Luis" in page.inner_text("#playersBody") and "Ana" in page.inner_text("#playersBody"), "estadísticas: tabla de jugadores")
+    page.fill("#statsSearch", "Luis")
+    filas = page.inner_text("#statsBody").upper()
+    check("YUSEI" in filas and "JACK" in filas and "KAIBA" not in filas, "estadísticas: buscar por jugador")
+    page.screenshot(path=f"{OUT}/d-jugadores.png", full_page=True)
 
     # Publicar con un GitHub simulado (no toca el repositorio real)
     enviados = {"blobs": 0, "rutas": [], "patch": False, "textos": []}
@@ -419,6 +492,8 @@ with sync_playwright() as p:
           and len(lineas_pub) == len(ban_orig.splitlines()) + 2,
           "panel: la banlist publicada lleva los dos cambios y el mismo formato")
     check(enviados["patch"], "panel: actualiza la rama")
+    tor_pub = next((json.loads(x) for x in enviados["textos"] if x.lstrip().startswith("{") and '"torneos"' in x), {})
+    check(tor_pub.get("jugadores", {}).get("Kaiba") == "Ana" and tor_pub["jugadores"].get("Yusei") == "Luis", "panel: torneos.json publicado con los jugadores")
     check(page.evaluate("localStorage.getItem('xyz-torneos-borrador') === null && localStorage.getItem('xyz-imagenes-pendientes') === null"), "panel: borrador limpio tras publicar")
     page.unroute("https://api.github.com/**")
     limpiar_panel()

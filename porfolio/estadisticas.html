@@ -66,8 +66,8 @@
 
         <div class="stats-toolbar">
             <label class="search-field">
-                <span class="visually-hidden">Buscar mazo</span>
-                <input type="search" id="statsSearch" placeholder="Buscar mazo…" autocomplete="off" />
+                <span class="visually-hidden">Buscar mazo o jugador</span>
+                <input type="search" id="statsSearch" placeholder="Buscar mazo o jugador…" autocomplete="off" />
             </label>
             <label class="stats-select">
                 <span>Ordenar por</span>
@@ -120,6 +120,27 @@
                 <p class="deck-panel-empty">Elige un mazo del ranking para ver su historial.</p>
             </aside>
         </div>
+
+        <section class="players-box" id="playersBox" aria-labelledby="playersTitle" hidden>
+            <h2 id="playersTitle">Jugadores</h2>
+            <p class="adm-hint">Suma lo que han hecho todos los mazos de cada jugador. Pulsa uno para ver sus mazos en el ranking.</p>
+            <div class="stats-table-wrap">
+                <table class="stats-table">
+                    <caption class="visually-hidden">Ranking de jugadores</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" class="col-pos">#</th>
+                            <th scope="col">Jugador</th>
+                            <th scope="col" class="col-num">Torneos</th>
+                            <th scope="col" class="col-num">V–D</th>
+                            <th scope="col" class="col-pct">% victorias</th>
+                            <th scope="col" class="col-num">Títulos</th>
+                        </tr>
+                    </thead>
+                    <tbody id="playersBody"></tbody>
+                </table>
+            </div>
+        </section>
     </section>
 </main>
 

@@ -139,6 +139,28 @@
                 </label>
                 <div class="ed-names" id="edNames"></div>
             </details>
+
+            <details class="adm-card adm-details" id="jugadores">
+                <summary><h2>Jugadores de los mazos</h2><span class="tier-count" id="edOwnersCount"></span></summary>
+                <p class="adm-hint">Quién lleva cada mazo. Vale para todos los torneos, también los antiguos, y se ve en los cuadros y en Estadísticas. El sorteo evita que dos mazos del mismo jugador se enfrenten en la primera ronda. Si en un torneo alguien llevó un mazo de otro, apúntalo en los participantes de ese torneo.</p>
+                <div class="ed-owners-bar">
+                    <label class="search-field">
+                        <span class="visually-hidden">Buscar mazo o jugador</span>
+                        <input type="search" id="edOwnersFind" placeholder="Buscar mazo o jugador…" autocomplete="off" />
+                    </label>
+                    <label class="stats-check">
+                        <input type="checkbox" id="edOwnersMissing" />
+                        <span>Solo los que no tienen jugador</span>
+                    </label>
+                    <button type="button" class="button button-secondary" id="edOwnersPasteToggle">Pegar una lista</button>
+                </div>
+                <div class="adm-paste" id="edOwnersPasteBox" hidden>
+                    <label class="adm-field"><span>Una línea por jugador: <code>Jugador: Mazo, Mazo, Mazo</code></span>
+                    <textarea id="edOwnersPasteText" rows="5" placeholder="Alex: Kaiba, Yusei&#10;Marta: Yubel"></textarea></label>
+                    <button type="button" class="button button-secondary" id="edOwnersPasteAdd">Asignar</button>
+                </div>
+                <div class="ed-names" id="edOwners"></div>
+            </details>
         </div>
 
         <!-- ================= TIERLIST ================= -->
@@ -162,9 +184,20 @@
             <div class="adm-card">
                 <div class="adm-card-head">
                     <h2>Decks por nivel</h2>
-                    <p class="adm-hint">Cambia el nivel, el orden o el nombre. Al renombrar, puedes cambiarlo también en los torneos para que no se pierda su récord.</p>
+                    <p class="adm-hint">Arrastra cada deck a su nivel o a otra posición. En el móvil, toca un deck y después el nivel. Toca un deck para cambiarle el nombre o quitarlo; con teclado, 1–7 cambia el nivel y ← → el orden. Al renombrar, puedes cambiarlo también en los torneos para que no se pierda su récord.</p>
                 </div>
-                <div id="tlLevels"></div>
+                <div class="tm tl-board" id="tlLevels"></div>
+                <div class="tl-edit" id="tlEdit" hidden>
+                    <img id="tlEditImg" alt="" />
+                    <label class="adm-field"><span>Nombre</span><input id="tlEditName" autocomplete="off" /></label>
+                    <label class="adm-field"><span>Nivel</span><select id="tlEditLevel"></select></label>
+                    <div class="tl-edit-actions">
+                        <button type="button" class="button button-secondary" id="tlEditPrev" aria-label="Mover antes">←</button>
+                        <button type="button" class="button button-secondary" id="tlEditNext" aria-label="Mover después">→</button>
+                        <button type="button" class="button button-secondary tl-edit-del" id="tlEditDel">Quitar</button>
+                        <button type="button" class="button button-primary" id="tlEditClose">Listo</button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -277,6 +310,7 @@
     </section>
 
     <datalist id="edDecks"></datalist>
+    <datalist id="edPlayers"></datalist>
 </main>
 
 

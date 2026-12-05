@@ -27,10 +27,21 @@
     };
     const jugada = (p) => p[3] === 0 || p[3] === 1;
     const torneo = () => torneos.torneos.find(t => t.id === actual);
+    // Jugador de cada mazo en un torneo (el fijo o el apuntado en ese torneo)
+    const jugadoresDe = (t) => TORNEOS.jugadorDe(torneos, t);
+    const dueno = (mazo) => torneos.jugadores?.[mazo] || '';
+    function ponerDueno(mazo, jugador) {
+        torneos.jugadores = torneos.jugadores || {};
+        if (jugador) torneos.jugadores[mazo] = jugador;
+        else delete torneos.jugadores[mazo];
+    }
     const slug = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'deck';
 
     function serializarTorneos() {
-        const L = ['{', '  "version": 1,', `  "nota": ${JSON.stringify(torneos.nota || '')},`, '  "torneos": ['];
+        const L = ['{', '  "version": 1,', `  "nota": ${JSON.stringify(torneos.nota || '')},`];
+        const duenos = Object.entries(torneos.jugadores || {}).filter(([, j]) => j).sort(([a], [b]) => a.localeCompare(b));
+        if (duenos.length) L.push('  "jugadores": {', duenos.map(([m, j]) => `    ${JSON.stringify(m)}: ${JSON.stringify(j)}`).join(',\n'), '  },');
+        L.push('  "torneos": [');
         torneos.torneos.forEach((t, i) => {
             L.push('    {');
             Object.entries(t).filter(([k, v]) => k !== 'partidas' && v !== undefined && v !== null && !(Array.isArray(v) && !v.length && k !== 'inscritos')).forEach(([k, v]) => L.push(`      ${JSON.stringify(k)}: ${JSON.stringify(v)},`));
@@ -163,6 +174,7 @@
         const añadidos = [];
         if (torneos !== tPub) {
             torneos.nota = tPub.nota;   // la nota no se edita en el panel
+            if (!torneos.jugadores && tPub.jugadores) torneos.jugadores = structuredClone(tPub.jugadores);
             const ids = new Set(torneos.torneos.map(t => t.id));
             tPub.torneos.filter(t => !ids.has(t.id)).forEach(t => {
                 torneos.torneos.push(structuredClone(t));
@@ -196,6 +208,7 @@
         pintarSelector();
         pintarTorneo();
         pintarNombres();
+        pintarDuenos();
         pintarTierlist();
         pintarBanlist();
     }
@@ -238,6 +251,9 @@
         const nombres = new Set(tier.decks.map(d => d.nombre));
         torneos.torneos.forEach(t => t.partidas.forEach(p => { [p[1], p[2]].forEach(n => { if (!TORNEOS.dudoso(n)) nombres.add(n); }); }));
         $('edDecks').innerHTML = [...nombres].sort((a, b) => a.localeCompare(b)).map(n => `<option value="${esc(n)}"></option>`).join('');
+        const gente = new Set(Object.values(torneos.jugadores || {}));
+        torneos.torneos.forEach(t => (t.inscritos || []).forEach(i => { if (i.jugador) gente.add(i.jugador); }));
+        $('edPlayers').innerHTML = [...gente].sort((a, b) => a.localeCompare(b)).map(n => `<option value="${esc(n)}"></option>`).join('');
     }
 
     function pintarSelector() {
@@ -279,26 +295,62 @@
         }
     }
 
+    const azar = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+    function barajar(lista) {
+        for (let i = lista.length - 1; i > 0; i--) {
+            const j = azar(i + 1);
+            [lista[i], lista[j]] = [lista[j], lista[i]];
+        }
+        return lista;
+    }
+
+    // Reparte los participantes en el cuadro. Los pases directos se reparten por
+    // todo el cuadro. En el sorteo se evita que dos mazos del mismo jugador se
+    // enfrenten en la primera ronda (si es posible); con el orden de la lista no
+    // se toca nada y solo se avisa.
+    function colocar(lista, parejas, conPase, evitar) {
+        const quedan = lista.slice();
+        const cuadro = [];
+        let choques = 0;
+        for (let i = 0; i < parejas; i++) {
+            const a = quedan.shift();
+            if (conPase.has(i)) { cuadro.push([a, null]); continue; }
+            let k = 0;
+            if (evitar && a.jugador) {
+                const otro = quedan.findIndex(x => !x.jugador || x.jugador !== a.jugador);
+                if (otro >= 0) k = otro;
+            }
+            const b = quedan.splice(k, 1)[0];
+            if (a.jugador && a.jugador === b.jugador) choques++;
+            cuadro.push([a, b]);
+        }
+        return { cuadro, choques };
+    }
+
     function generarCuadro(t, aleatorio) {
-        const lista = t.inscritos.map(i => i.mazo.trim()).filter(Boolean);
+        const lista = t.inscritos.filter(i => i.mazo?.trim()).map(i => {
+            const mazo = i.mazo.trim();
+            return { mazo, jugador: (i.jugador || '').trim() || dueno(mazo) };
+        });
         if (lista.length < 2) {
             mostrarToast('Hacen falta al menos 2 participantes con mazo');
             return false;
         }
-        if (aleatorio) {
-            for (let i = lista.length - 1; i > 0; i--) {
-                const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
-                [lista[i], lista[j]] = [lista[j], lista[i]];
-            }
-        }
         const tam = 2 ** Math.ceil(Math.log2(lista.length));
         const parejas = tam / 2;
         const pases = tam - lista.length;
-        // Los pases directos se reparten por todo el cuadro
         const conPase = new Set(Array.from({ length: pases }, (_, i) => Math.floor(i * parejas / pases)));
-        const cuadro = [];
-        let k = 0;
-        for (let i = 0; i < parejas; i++) cuadro.push(conPase.has(i) ? [lista[k++], null] : [lista[k++], lista[k++]]);
+        let mejor = colocar(lista, parejas, conPase, false);
+        // Varios sorteos y se queda el que tenga menos cruces del mismo jugador
+        for (let intento = 0; aleatorio && intento < 200; intento++) {
+            const r = colocar(barajar(lista.slice()), parejas, conPase, true);
+            if (intento === 0 || r.choques < mejor.choques) mejor = r;
+            if (!mejor.choques) break;
+        }
+        if (mejor.choques) {
+            mostrarToast(`Ojo: ${mejor.choques === 1 ? 'hay 1 partida' : `hay ${mejor.choques} partidas`} de primera ronda entre mazos del mismo jugador`);
+        }
+        const cuadro = mejor.cuadro.map(([a, b]) => [a.mazo, b ? b.mazo : null]);
         t.cuadro = cuadro;
         t.partidas = cuadro.filter(([, b]) => b !== null).map(([a, b]) => [1, a, b, null]);
         t.estado = 'en-juego';
@@ -338,7 +390,7 @@
         const filas = t.inscritos.map((ins, i) => `
             <div class="adm-entrant" data-i="${i}">
                 <span class="adm-entrant-n">${i + 1}</span>
-                <input class="adm-player" value="${esc(ins.jugador || '')}" placeholder="Jugador (opcional)" aria-label="Jugador ${i + 1}" ${bloqueado ? 'disabled' : ''} />
+                <input class="adm-player" list="edPlayers" value="${esc(ins.jugador || '')}" placeholder="${esc(dueno(ins.mazo) || 'Jugador (opcional)')}" aria-label="Jugador ${i + 1}" ${bloqueado ? 'disabled' : ''} />
                 <input class="adm-deck ${TORNEOS.dudoso(ins.mazo || '') ? 'is-pending' : ''}" list="edDecks" value="${esc(ins.mazo || '')}" placeholder="Mazo" aria-label="Mazo ${i + 1}" ${bloqueado ? 'disabled' : ''} />
                 ${bloqueado ? '' : `<button type="button" class="ed-del" data-quitar="${i}" aria-label="Quitar participante ${i + 1}">×</button>`}
             </div>`).join('');
@@ -393,7 +445,7 @@
 
         const total = TORNEOS.rondasTotales(t);
         const hechas = Math.max(0, ...t.partidas.map(p => p[0]));
-        const jugadorDe = new Map((t.inscritos || []).filter(i => i.jugador).map(i => [i.mazo, i.jugador]));
+        const jugadorDe = jugadoresDe(t);
         let html = '';
         if (!t.partidas.length) {
             html = `<p class="adm-hint">${t.cuadro ? '' : 'Las partidas aparecerán aquí al generar el cuadro.'}</p>`;
@@ -459,6 +511,10 @@
 
     function renombrar(viejo, nuevo, soloTorneo = null) {
         let n = 0;
+        if (!soloTorneo && dueno(viejo)) {
+            if (!dueno(nuevo)) ponerDueno(nuevo, dueno(viejo));
+            ponerDueno(viejo, '');
+        }
         torneos.torneos.forEach(t => {
             if (soloTorneo && t.id !== soloTorneo) return;
             t.partidas.forEach(p => {
@@ -544,6 +600,8 @@
         // Sin volver a pintar la lista: así no se pierde el campo al que pasa el foco
         if (e.target.classList.contains('adm-deck')) {
             e.target.classList.toggle('is-pending', TORNEOS.dudoso(e.target.value.trim()));
+            const campo = e.target.closest('.adm-entrant').querySelector('.adm-player');
+            campo.placeholder = dueno(e.target.value.trim()) || 'Jugador (opcional)';
             sugerencias();
         }
     });
@@ -575,6 +633,11 @@
             const vacios = t.inscritos.filter(i => !i.mazo?.trim()).length;
             if (vacios && !confirm(`${vacios} participantes no tienen mazo y se quedarán fuera. ¿Seguir?`)) return;
             t.inscritos = t.inscritos.filter(i => i.mazo?.trim());
+            const aprendidos = [];
+            t.inscritos.forEach(i => {
+                if (i.jugador && !dueno(i.mazo.trim())) { ponerDueno(i.mazo.trim(), i.jugador); aprendidos.push(i.mazo.trim()); }
+            });
+            if (aprendidos.length) pintarDuenos();
             const aleatorio = document.querySelector('input[name="edOrder"]:checked')?.value !== 'lista';
             if (generarCuadro(t, aleatorio)) {
                 guardar();
@@ -687,6 +750,7 @@
         guardar();
         sugerencias();
         pintarNombres();
+        pintarDuenos();
         pintarTorneo();
         mostrarToast(`${TORNEOS.visible(viejo)} → ${nuevo} (${n} ${n === 1 ? 'cambio' : 'cambios'})`);
     });
@@ -700,33 +764,308 @@
         $('edRounds').scrollIntoView({ behavior: 'smooth' });
     });
 
+    /* ---------- Jugadores de los mazos (en todos los torneos) ---------- */
+    // Todos los mazos conocidos (torneos, participantes y tierlist) con los torneos en que salen
+    function mazosConocidos() {
+        const usos = new Map();
+        const apuntar = (n, id) => {
+            if (!n) return;
+            const u = usos.get(n) || new Set();
+            if (id) u.add(id);
+            usos.set(n, u);
+        };
+        torneos.torneos.forEach(t => {
+            t.partidas.forEach(([, a, b]) => { apuntar(a, t.id); apuntar(b, t.id); });
+            (t.inscritos || []).forEach(i => apuntar(i.mazo?.trim(), t.id));
+        });
+        tier.decks.forEach(d => apuntar(d.nombre, null));
+        Object.keys(torneos.jugadores || {}).forEach(n => apuntar(n, null));
+        return usos;
+    }
+
+    function contarDuenos(usos = mazosConocidos()) {
+        const sin = [...usos.keys()].filter(n => !dueno(n)).length;
+        $('edOwnersCount').textContent = sin ? `${sin} sin jugador` : usos.size;
+    }
+
+    function pintarDuenos() {
+        const usos = mazosConocidos();
+        contarDuenos(usos);
+        const q = normalizar($('edOwnersFind').value.trim());
+        const lista = [...usos.entries()]
+            .filter(([n]) => !$('edOwnersMissing').checked || !dueno(n))
+            .filter(([n]) => !q || normalizar(TORNEOS.visible(n)).includes(q) || normalizar(dueno(n)).includes(q))
+            .sort((a, b) => b[1].size - a[1].size || TORNEOS.visible(a[0]).localeCompare(TORNEOS.visible(b[0])));
+        $('edOwners').innerHTML = lista.length ? lista.map(([n, ts]) => `
+            <div class="ed-name ed-owner ${dueno(n) ? '' : 'is-missing'}" data-mazo="${esc(n)}">
+                <div class="ed-name-info">
+                    ${TORNEOS.avatar(n, 'ed-name-img')}
+                    <span class="ed-name-text">${TORNEOS.etiqueta(n)}</span>
+                    <span class="ed-name-uses">${ts.size ? `${ts.size} ${ts.size === 1 ? 'torneo' : 'torneos'}` : 'Sin torneos todavía'}</span>
+                </div>
+                <label class="ed-name-input">
+                    <span class="visually-hidden">Jugador de ${esc(TORNEOS.visible(n))}</span>
+                    <input class="ed-owner-input" list="edPlayers" value="${esc(dueno(n))}" placeholder="Jugador…" autocomplete="off" />
+                </label>
+            </div>`).join('') : '<p class="adm-hint">Ningún mazo coincide.</p>';
+    }
+    $('edOwnersFind').addEventListener('input', pintarDuenos);
+    $('edOwnersMissing').addEventListener('change', pintarDuenos);
+    $('edOwners').addEventListener('change', (e) => {
+        const fila = e.target.closest('.ed-owner');
+        if (!fila || !e.target.classList.contains('ed-owner-input')) return;
+        const mazo = fila.dataset.mazo;
+        const jugador = e.target.value.trim();
+        ponerDueno(mazo, jugador);
+        fila.classList.toggle('is-missing', !jugador);
+        guardar();
+        sugerencias();
+        pintarTorneo();
+        contarDuenos();   // sin volver a pintar la lista, para no perder el campo al que pasa el foco
+        mostrarToast(jugador ? `${TORNEOS.visible(mazo)}: ${jugador}` : `${TORNEOS.visible(mazo)} ya no tiene jugador`);
+    });
+    $('edOwnersPasteToggle').addEventListener('click', () => {
+        $('edOwnersPasteBox').hidden = !$('edOwnersPasteBox').hidden;
+        if (!$('edOwnersPasteBox').hidden) $('edOwnersPasteText').focus();
+    });
+    $('edOwnersPasteAdd').addEventListener('click', () => {
+        let n = 0;
+        const malas = [];
+        $('edOwnersPasteText').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(l => {
+            const m = l.match(/^(.+?)\s*[:=]\s*(.+)$/);
+            if (!m) { malas.push(l); return; }
+            m[2].split(/\s*[,;]\s*/).filter(Boolean).forEach(mazo => { ponerDueno(mazo.trim(), m[1].trim()); n++; });
+        });
+        if (!n) { mostrarToast('Escribe una línea por jugador: Jugador: Mazo, Mazo'); return; }
+        $('edOwnersPasteText').value = malas.join('\n');
+        guardar();
+        sugerencias();
+        pintarDuenos();
+        pintarTorneo();
+        mostrarToast(`${n} ${n === 1 ? 'mazo asignado' : 'mazos asignados'}${malas.length ? `; ${malas.length} ${malas.length === 1 ? 'línea' : 'líneas'} sin entender (siguen en el cuadro)` : ''}`);
+    });
+
     /* =========================================================
        TIERLIST
        ========================================================= */
     const srcDeck = (d) => imagenes[d.imagen] || `${rutaBase()}tierlist/${d.imagen}`;
+    const estilosRaiz = getComputedStyle(document.documentElement);
+    const colorNivel = (id) => estilosRaiz.getPropertyValue(`--tier-${id}`).trim() || '#9aa0b4';
+    const opcionesNivel = (sel) => tier.niveles.map(n => `<option value="${esc(n.id)}" ${n.id === sel ? 'selected' : ''}>${esc(n.nombre)}</option>`).join('');
+    let tlSel = null;           // nombre del deck elegido para editar
 
+    // Tablero como el de "Crea tu tierlist": una fila por nivel con las imágenes de sus decks
     function pintarTierlist() {
-        $('tlLevel').innerHTML = tier.niveles.map(n => `<option value="${esc(n.id)}">${esc(n.nombre)}</option>`).join('');
-        const opciones = (sel) => tier.niveles.map(n => `<option value="${esc(n.id)}" ${n.id === sel ? 'selected' : ''}>${esc(n.nombre)}</option>`).join('');
+        $('tlLevel').innerHTML = opcionesNivel();
+        if (tlSel && !tier.decks.some(d => d.nombre === tlSel)) tlSel = null;
+        const teclas = `1–${tier.niveles.length}`;
         $('tlLevels').innerHTML = tier.niveles.map(n => {
             const decks = tier.decks.map((d, i) => ({ d, i })).filter(x => x.d.nivel === n.id);
-            return `<section class="tl-level">
-                <h3>${esc(n.nombre)} <span class="tier-count">${decks.length}</span></h3>
-                ${decks.length ? decks.map(({ d, i }, k) => `
-                    <div class="tl-row" data-i="${i}">
-                        <img src="${esc(srcDeck(d))}" alt="" loading="lazy" />
-                        <input class="tl-name" value="${esc(d.nombre)}" aria-label="Nombre del deck" />
-                        <select class="tl-level-select" aria-label="Nivel de ${esc(d.nombre)}">${opciones(d.nivel)}</select>
-                        <span class="tl-move">
-                            <button type="button" data-mover="-1" aria-label="Subir ${esc(d.nombre)}" ${k === 0 ? 'disabled' : ''}>↑</button>
-                            <button type="button" data-mover="1" aria-label="Bajar ${esc(d.nombre)}" ${k === decks.length - 1 ? 'disabled' : ''}>↓</button>
-                        </span>
-                        <button type="button" class="ed-del" data-borrar aria-label="Quitar ${esc(d.nombre)} de la tierlist">×</button>
-                        ${imagenes[d.imagen] ? '<span class="tl-new">Nuevo</span>' : ''}
-                    </div>`).join('') : '<p class="adm-hint">Sin decks en este nivel.</p>'}
-            </section>`;
+            return `<div class="tm-row" style="--tier:${colorNivel(n.id)}">
+                <div class="tm-label tl-label"><span>${esc(n.nombre)}</span><small>${decks.length}</small></div>
+                <div class="tm-drop" data-nivel="${esc(n.id)}" aria-label="${esc(n.nombre)}">${decks.map(({ d, i }) => `
+                    <button type="button" class="tm-chip${d.nombre === tlSel ? ' is-selected' : ''}" data-i="${i}" title="${esc(d.nombre)}: arrastra o pulsa ${teclas} para el nivel y ← → para el orden">
+                        <img src="${esc(srcDeck(d))}" alt="" loading="lazy" draggable="false" />
+                        <span>${esc(d.nombre)}</span>
+                        ${imagenes[d.imagen] ? '<i class="tl-new">Nuevo</i>' : ''}
+                    </button>`).join('')}
+                </div>
+            </div>`;
         }).join('');
+        $('tlLevels').classList.toggle('has-selection', !!tlSel);
+        pintarEdicion();
     }
+
+    // Barra para el deck elegido: nombre, nivel, orden y quitar
+    function pintarEdicion() {
+        const d = tier.decks.find(x => x.nombre === tlSel);
+        $('tlEdit').hidden = !d;
+        if (!d) return;
+        $('tlEditImg').src = srcDeck(d);
+        if (document.activeElement !== $('tlEditName')) $('tlEditName').value = d.nombre;
+        $('tlEditLevel').innerHTML = opcionesNivel(d.nivel);
+        const mismos = tier.decks.filter(x => x.nivel === d.nivel);
+        $('tlEditPrev').disabled = mismos[0] === d;
+        $('tlEditNext').disabled = mismos[mismos.length - 1] === d;
+    }
+
+    function elegir(nombre) {
+        tlSel = nombre;
+        pintarTierlist();
+    }
+
+    function enfocar(d) {
+        $('tlLevels').querySelector(`.tm-chip[data-i="${tier.decks.indexOf(d)}"]`)?.focus();
+    }
+
+    // Mueve un deck a un nivel, delante de otro deck (o al final del nivel)
+    function moverDeck(d, nivel, antesDe = null) {
+        if (antesDe === d) return;
+        tier.decks.splice(tier.decks.indexOf(d), 1);
+        d.nivel = nivel;
+        let pos = antesDe ? tier.decks.indexOf(antesDe) : tier.decks.map(x => x.nivel).lastIndexOf(nivel) + 1;
+        if (pos <= 0 && !antesDe) pos = tier.decks.length;
+        tier.decks.splice(pos, 0, d);
+        guardar();
+        pintarTierlist();
+    }
+
+    // Cambia el orden dentro de su nivel (-1 antes, +1 después)
+    function correrDeck(d, paso) {
+        const mismos = tier.decks.filter(x => x.nivel === d.nivel);
+        const otro = mismos[mismos.indexOf(d) + paso];
+        if (!otro) return;
+        const i = tier.decks.indexOf(d);
+        const j = tier.decks.indexOf(otro);
+        [tier.decks[i], tier.decks[j]] = [tier.decks[j], tier.decks[i]];
+        guardar();
+        pintarTierlist();
+    }
+
+    function quitarDeck(d) {
+        if (!confirm(`¿Quitar ${d.nombre} de la tierlist? Su récord en torneos se mantiene.`)) return false;
+        tier.decks.splice(tier.decks.indexOf(d), 1);
+        if (imagenes[d.imagen]) delete imagenes[d.imagen];
+        if (tlSel === d.nombre) tlSel = null;
+        guardar();
+        sugerencias();
+        pintarTierlist();
+        return true;
+    }
+
+    // Tocar o hacer clic: elegir un deck; con uno elegido, tocar un nivel lo lleva allí
+    let tlArrastrando = false;
+    $('tlLevels').addEventListener('click', (e) => {
+        if (tlArrastrando) return;
+        const c = e.target.closest('.tm-chip');
+        if (c) {
+            const d = tier.decks[Number(c.dataset.i)];
+            elegir(tlSel === d.nombre ? null : d.nombre);
+            enfocar(d);
+            return;
+        }
+        const dz = e.target.closest('.tm-drop');
+        const d = tier.decks.find(x => x.nombre === tlSel);
+        if (dz && d) {
+            tlSel = null;
+            moverDeck(d, dz.dataset.nivel);
+            mostrarToast(`${d.nombre} → ${tier.niveles.find(n => n.id === d.nivel)?.nombre}`);
+        }
+    });
+
+    // Teclado: 1-N cambia de nivel, flechas el orden, Supr quita, Esc suelta
+    $('tlLevels').addEventListener('keydown', (e) => {
+        const c = e.target.closest('.tm-chip');
+        if (!c) return;
+        const d = tier.decks[Number(c.dataset.i)];
+        const n = Number(e.key);
+        if (/^[1-9]$/.test(e.key) && n <= tier.niveles.length) moverDeck(d, tier.niveles[n - 1].id);
+        else if (e.key === 'ArrowLeft') correrDeck(d, -1);
+        else if (e.key === 'ArrowRight') correrDeck(d, 1);
+        else if (e.key === 'Delete') { quitarDeck(d); return; }
+        else if (e.key === 'Escape') elegir(null);
+        else return;
+        e.preventDefault();
+        enfocar(d);
+    });
+
+    // Arrastrar con ratón o lápiz (en táctil se usa tocar y colocar para no bloquear el scroll)
+    let tlInicio = null;
+    let tlFantasma = null;
+    let tlMarcador = null;
+
+    function destinoTl(x, y, actual) {
+        const dz = document.elementFromPoint(x, y)?.closest('#tlLevels .tm-drop');
+        if (!dz) return null;
+        const antes = [...dz.querySelectorAll('.tm-chip')].filter(n => n !== actual).find(n => {
+            const r = n.getBoundingClientRect();
+            if (y < r.top) return true;
+            if (y <= r.bottom) return x < r.left + r.width / 2;
+            return false;
+        }) || null;
+        return { dz, antes };
+    }
+
+    $('tlLevels').addEventListener('pointerdown', (e) => {
+        const c = e.target.closest('.tm-chip');
+        if (!c || e.pointerType === 'touch' || e.button !== 0) return;
+        tlInicio = { x: e.clientX, y: e.clientY, c };
+    });
+
+    window.addEventListener('pointermove', (e) => {
+        if (!tlInicio) return;
+        const c = tlInicio.c;
+        if (!tlArrastrando) {
+            if (Math.hypot(e.clientX - tlInicio.x, e.clientY - tlInicio.y) < 6) return;
+            tlArrastrando = true;
+            const r = c.getBoundingClientRect();
+            tlFantasma = c.cloneNode(true);
+            tlFantasma.className = 'tm-chip tm-ghost';
+            tlFantasma.style.width = `${r.width}px`;
+            document.body.appendChild(tlFantasma);
+            tlInicio.dx = e.clientX - r.left;
+            tlInicio.dy = e.clientY - r.top;
+            c.classList.add('is-dragging');
+            tlMarcador = document.createElement('span');
+            tlMarcador.className = 'tm-marker';
+            document.body.classList.add('tm-grabbing');
+        }
+        tlFantasma.style.transform = `translate(${e.clientX - tlInicio.dx}px, ${e.clientY - tlInicio.dy}px) rotate(-3deg)`;
+        // Desplaza la página si se arrastra cerca del borde
+        const cabecera = document.querySelector('header')?.getBoundingClientRect().bottom || 0;
+        if (e.clientY < cabecera + 40) window.scrollBy(0, -14);
+        else if (e.clientY > innerHeight - 40) window.scrollBy(0, 14);
+        const d = destinoTl(e.clientX, e.clientY, c);
+        $('tlLevels').querySelectorAll('.tm-drop').forEach(z => z.classList.toggle('is-over', z === d?.dz));
+        if (d) d.dz.insertBefore(tlMarcador, d.antes);
+        else tlMarcador.remove();
+    });
+
+    window.addEventListener('pointerup', (e) => {
+        if (!tlInicio) return;
+        if (tlArrastrando) {
+            const deck = tier.decks[Number(tlInicio.c.dataset.i)];
+            const d = destinoTl(e.clientX, e.clientY, tlInicio.c);
+            tlMarcador.remove();
+            tlFantasma.remove();
+            document.body.classList.remove('tm-grabbing');
+            if (d) moverDeck(deck, d.dz.dataset.nivel, d.antes ? tier.decks[Number(d.antes.dataset.i)] : null);
+            else pintarTierlist();
+            // Evita que el clic que sigue al arrastre elija el deck
+            setTimeout(() => { tlArrastrando = false; }, 0);
+        }
+        tlInicio = null;
+    });
+
+    // Barra de edición
+    $('tlEditName').addEventListener('change', (e) => {
+        const d = tier.decks.find(x => x.nombre === tlSel);
+        if (!d) return;
+        const nuevo = e.target.value.trim();
+        if (!nuevo || nuevo === d.nombre) { e.target.value = d.nombre; return; }
+        if (tier.decks.some(x => x !== d && x.nombre.toLowerCase() === nuevo.toLowerCase())) {
+            mostrarToast(`${nuevo} ya está en la tierlist`);
+            e.target.value = d.nombre;
+            return;
+        }
+        const enTorneos = torneos.torneos.some(t => t.partidas.some(p => p[1] === d.nombre || p[2] === d.nombre));
+        if (enTorneos && confirm(`¿Cambiar también ${d.nombre} por ${nuevo} en los torneos? Así conserva su récord.`)) renombrar(d.nombre, nuevo);
+        d.nombre = nuevo;
+        tlSel = nuevo;
+        pintarNombres();
+        guardar();
+        sugerencias();
+        pintarTierlist();
+    });
+    $('tlEditName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+    $('tlEditLevel').addEventListener('change', (e) => {
+        const d = tier.decks.find(x => x.nombre === tlSel);
+        if (d) moverDeck(d, e.target.value);
+    });
+    $('tlEditPrev').addEventListener('click', () => { const d = tier.decks.find(x => x.nombre === tlSel); if (d) correrDeck(d, -1); });
+    $('tlEditNext').addEventListener('click', () => { const d = tier.decks.find(x => x.nombre === tlSel); if (d) correrDeck(d, 1); });
+    $('tlEditDel').addEventListener('click', () => { const d = tier.decks.find(x => x.nombre === tlSel); if (d) quitarDeck(d); });
+    $('tlEditClose').addEventListener('click', () => elegir(null));
 
     async function convertirImagen(file) {
         const bmp = await createImageBitmap(file);
@@ -776,51 +1115,6 @@
         $('tlPreview').innerHTML = '<span>Sin imagen</span>';
         imagenNueva = null;
         mostrarToast(`${nombre} añadido a la tierlist`);
-    });
-
-    $('tlLevels').addEventListener('change', (e) => {
-        const fila = e.target.closest('.tl-row');
-        if (!fila) return;
-        const d = tier.decks[Number(fila.dataset.i)];
-        if (e.target.classList.contains('tl-level-select')) {
-            // Al cambiar de nivel, el deck pasa al final de su nuevo nivel
-            tier.decks.splice(Number(fila.dataset.i), 1);
-            d.nivel = e.target.value;
-            tier.decks.push(d);
-        }
-        if (e.target.classList.contains('tl-name')) {
-            const nuevo = e.target.value.trim();
-            if (!nuevo || nuevo === d.nombre) { e.target.value = d.nombre; return; }
-            const enTorneos = torneos.torneos.some(t => t.partidas.some(p => p[1] === d.nombre || p[2] === d.nombre));
-            if (enTorneos && confirm(`¿Cambiar también ${d.nombre} por ${nuevo} en los torneos? Así conserva su récord.`)) renombrar(d.nombre, nuevo);
-            d.nombre = nuevo;
-            pintarNombres();
-        }
-        guardar();
-        sugerencias();
-        pintarTierlist();
-    });
-
-    $('tlLevels').addEventListener('click', (e) => {
-        const fila = e.target.closest('.tl-row');
-        if (!fila) return;
-        const i = Number(fila.dataset.i);
-        const d = tier.decks[i];
-        if (e.target.dataset.mover) {
-            const mismos = tier.decks.map((x, j) => ({ x, j })).filter(o => o.x.nivel === d.nivel).map(o => o.j);
-            const pos = mismos.indexOf(i);
-            const otro = mismos[pos + Number(e.target.dataset.mover)];
-            if (otro === undefined) return;
-            [tier.decks[i], tier.decks[otro]] = [tier.decks[otro], tier.decks[i]];
-        } else if (e.target.hasAttribute('data-borrar')) {
-            if (!confirm(`¿Quitar ${d.nombre} de la tierlist? Su récord en torneos se mantiene.`)) return;
-            tier.decks.splice(i, 1);
-            if (imagenes[d.imagen]) delete imagenes[d.imagen];
-        } else {
-            return;
-        }
-        guardar();
-        pintarTierlist();
     });
 
     /* =========================================================

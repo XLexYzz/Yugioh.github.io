@@ -528,6 +528,39 @@
     white-space: normal;
 }
 
+.deck-owner,
+.col-player small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+
+.col-player {
+    min-width: 200px;
+    white-space: normal !important;
+}
+
+.deck-owner-line {
+    margin-top: 0.5rem;
+    color: var(--muted);
+}
+
+.players-box {
+    margin-top: 2rem;
+}
+
+.players-box h2 {
+    font: 900 1.8rem/1 var(--display);
+    text-transform: uppercase;
+    margin-bottom: 0.35rem;
+}
+
+.players-box .adm-hint {
+    color: var(--muted);
+    margin-bottom: 0.8rem;
+}
+
 .col-num {
     text-align: center !important;
 }
@@ -985,9 +1018,9 @@
 
 .bracket {
     display: grid;
-    grid-template-columns: repeat(var(--rounds), minmax(190px, 340px));
+    grid-template-columns: repeat(var(--rounds), minmax(210px, 340px));
     gap: 0 1.75rem;
-    min-width: calc(var(--rounds) * 210px);
+    min-width: calc(var(--rounds) * 230px);
 }
 
 .round {
@@ -1037,28 +1070,47 @@
 }
 
 .slot {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: 36px;
-    padding: 0.25rem 0.45rem 0.25rem 0.3rem;
-    font-size: 0.88rem;
-    transition: background 0.12s ease, opacity 0.12s ease;
+    position: relative;
+    display: block;
+    aspect-ratio: 2.2 / 1;
+    overflow: hidden;
+    color: #fff;
+    transition: opacity 0.12s ease;
+}
+
+.slot:first-child {
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+
+.slot:last-child {
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
 }
 
 .slot + .slot {
     border-top: 1px solid var(--rule);
 }
 
+/* La imagen del mazo llena la casilla; el nombre va encima, abajo */
 .slot-img {
-    width: 44px;
-    height: 28px;
-    border-radius: 4px;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transition: transform 0.25s ease, opacity 0.12s ease, filter 0.12s ease;
+}
+
+.slot-img.deck-avatar-empty {
+    font-size: 1.6rem;
 }
 
 .slot-name {
-    min-width: 0;
+    position: absolute;
+    inset: auto 0 0;
+    padding: 1.4rem 0.55rem 0.35rem;
+    background: linear-gradient(transparent, rgba(5, 8, 14, 0.9) 70%);
+    font-size: 0.82rem;
+    line-height: 1.15;
+    text-shadow: 0 1px 2px #000;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1068,23 +1120,32 @@
     font-weight: 700;
 }
 
-.slot.is-loss {
+.slot.is-loss .slot-img {
+    opacity: 0.45;
+    filter: grayscale(0.7);
+}
+
+.slot.is-loss .slot-name {
     color: var(--muted);
 }
 
-.slot.is-loss .slot-img {
-    opacity: 0.55;
+.slot.is-win {
+    box-shadow: inset 3px 0 0 var(--gold);
 }
 
 .slot-mark {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.35rem;
     display: grid;
     place-items: center;
-    width: 20px;
-    height: 20px;
+    width: 22px;
+    height: 22px;
     border-radius: 4px;
     background: var(--gold);
     color: var(--ink);
     font: 800 0.75rem/1 var(--display);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
 .bracket.tracing .slot {
@@ -1093,7 +1154,12 @@
 
 .bracket.tracing .slot.is-trace {
     opacity: 1;
-    background: rgba(57, 208, 240, 0.14);
+    outline: 2px solid var(--cyan);
+    outline-offset: -2px;
+}
+
+.slot:hover .slot-img {
+    transform: scale(1.05);
 }
 
 .slot:hover .slot-name {
@@ -1125,7 +1191,7 @@
     }
 
     .bracket {
-        grid-template-columns: repeat(var(--rounds), 170px);
+        grid-template-columns: repeat(var(--rounds), 180px);
         gap: 0 1.25rem;
         min-width: 0;
     }
@@ -1190,7 +1256,24 @@
     background: var(--stage-2);
 }
 
-.ed-name.is-pending {
+.ed-owner {
+    grid-template-columns: minmax(0, 1.4fr) minmax(180px, 1fr);
+}
+
+.ed-owners-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.ed-owners-bar .search-field {
+    flex: 1 1 220px;
+}
+
+.ed-name.is-pending,
+.ed-owner.is-missing {
     border-left: 3px solid var(--cyan);
 }
 
@@ -1537,21 +1620,31 @@
 .signup-list {
     list-style: none;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 0.5rem;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 0.6rem;
     counter-reset: ins;
 }
 
 .signup-list li {
     counter-increment: ins;
     display: grid;
-    grid-template-columns: 1.6rem 44px minmax(0, 1fr);
+    grid-template-columns: 1.6rem minmax(0, 1fr);
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.45rem 0.6rem;
+    gap: 0.45rem 0.6rem;
+    padding: 0 0.6rem 0.5rem;
+    overflow: hidden;
     border: 1px solid var(--rule);
     border-radius: var(--radius-sm);
     background: var(--stage-2);
+}
+
+.signup-list .slot-img {
+    position: static;
+    grid-column: 1 / -1;
+    order: -1;
+    width: calc(100% + 1.2rem);
+    height: 110px;
+    margin: 0 -0.6rem;
 }
 
 .signup-list li::before {
@@ -1628,4 +1721,115 @@
     margin-top: 0.6rem;
     color: var(--muted);
     font-size: 0.85rem;
+}
+
+/* Lista de jugadores de los mazos: con scroll propio para no alargar el panel */
+#edOwners {
+    max-height: min(60vh, 34rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 0.25rem;
+}
+
+/* ---------- Mazos de cada jugador (Estadísticas) ---------- */
+/* Son pocos jugadores: la tabla se ve entera, sin barra propia */
+.players-box .stats-table-wrap {
+    max-height: none;
+}
+
+.stats-table tbody tr.player-row td {
+    border-bottom: 0;
+    padding-bottom: 0.2rem;
+}
+
+.stats-table tbody tr.player-decks-row {
+    cursor: default;
+}
+
+.stats-table tbody tr.player-decks-row:hover {
+    background: none;
+}
+
+.player-decks-row td {
+    padding: 0.35rem 0.6rem 1rem;
+    white-space: normal;
+}
+
+.player-decks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 0.5rem;
+}
+
+.player-deck {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    background: var(--stage-3);
+    color: #fff;
+}
+
+.player-deck-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.25s ease;
+}
+
+.player-deck-img.deck-avatar-empty {
+    display: grid;
+    font-size: 1.4rem;
+}
+
+.player-deck-name {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 1rem 0.45rem 0.3rem;
+    background: linear-gradient(transparent, rgba(5, 8, 14, 0.9) 70%);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.15;
+    text-shadow: 0 1px 2px #000;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.player-deck-titles {
+    position: absolute;
+    top: 0.3rem;
+    right: 0.3rem;
+    padding: 0.15rem 0.35rem;
+    border-radius: 4px;
+    background: var(--gold);
+    color: var(--ink);
+    font: 800 0.72rem/1 var(--display);
+}
+
+.player-deck-titles::before {
+    content: '★';
+    margin-right: 0.15rem;
+}
+
+.player-deck:hover .player-deck-img,
+.player-deck:focus-visible .player-deck-img {
+    transform: scale(1.06);
+}
+
+.player-deck:hover .player-deck-name {
+    color: var(--cyan);
+}
+
+@media (max-width: 560px) {
+    /* La tabla es más ancha que la pantalla: la galería se ajusta a lo que se ve */
+    .player-decks {
+        grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+        gap: 0.4rem;
+        max-width: calc(100vw - 2.6rem);
+        position: sticky;
+        left: 0.6rem;
+    }
 }

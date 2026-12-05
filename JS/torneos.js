@@ -28,7 +28,7 @@
     function listaInscritos(t) {
         if (!t.inscritos.length) return '<p class="empty-state">Todavía no hay nadie apuntado.</p>';
         return `<ol class="signup-list">${t.inscritos.map(i => `
-            <li>${TORNEOS.avatar(i.mazo, 'slot-img')}<span><strong>${TORNEOS.etiqueta(i.mazo)}</strong>${i.jugador ? `<small>${esc(i.jugador)}</small>` : ''}</span></li>`).join('')}</ol>`;
+            <li>${TORNEOS.avatar(i.mazo, 'slot-img')}<span><strong>${TORNEOS.etiqueta(i.mazo)}</strong>${t.jugadorDe.get(i.mazo) ? `<small>${esc(t.jugadorDe.get(i.mazo))}</small>` : ''}</span></li>`).join('')}</ol>`;
     }
 
     function pintar(id) {
@@ -40,7 +40,7 @@
         });
 
         const campeon = t.campeon ? datos.mazos.get(t.campeon) : null;
-        const jugadorDe = new Map(t.inscritos.filter(i => i.jugador).map(i => [i.mazo, i.jugador]));
+        const jugadorDe = t.jugadorDe;
         view.setAttribute('aria-labelledby', `tab-${t.id}`);
         view.innerHTML = `
             <header class="tour-head">

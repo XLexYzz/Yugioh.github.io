@@ -43,6 +43,7 @@ ellos activando "Ver la web con mis cambios". Sin token, el panel descarga `dato
 `datos/tierlist.js` y la banlist para subirlos a mano.
 
 - **Banlist a mano:** sustituye `banlist/Untitled Banlist.lflist.conf` por la nueva exportación. La página y el botón de descarga leen siempre la última versión publicada (el service worker la pide a la red primero).
+- **Jugador de cada mazo:** en el panel, "Jugadores de los mazos" (o a mano en `"jugadores": { "Mazo": "Jugador" }` de `datos/torneos.json`). Vale para todos los torneos, también los antiguos; si en un torneo alguien llevó un mazo de otro, se apunta en el `jugador` de ese participante y manda sobre el general. Se ve en los cuadros y en Estadísticas, y el sorteo evita cruzar en primera ronda dos mazos del mismo jugador.
 - **Bracket original de un torneo antiguo (opcional):** sube la imagen a `torneos/torneoN.webp`, añade un `<figure>` en "Imágenes originales" de `porfolio/torneos.html` y pon `"imagen": "torneoN.webp"` en ese torneo de `datos/torneos.json`.
 
 ### Imágenes: PNG → WebP

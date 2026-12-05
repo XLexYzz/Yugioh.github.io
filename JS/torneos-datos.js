@@ -3,9 +3,10 @@
    los mazos, datos/tierlist.js + tierlist-datos.js.
 
    Formato de datos/torneos.json:
-     { torneos: [{
+     { jugadores?: { mazo: jugador },          // quién lleva cada mazo (vale para todos los torneos)
+       torneos: [{
          id, nombre, fecha?, estado?,             // estado: "inscripcion" | "en-juego" | "terminado" (por defecto)
-         inscritos?: [{ mazo, jugador? }],        // participantes apuntados
+         inscritos?: [{ mazo, jugador? }],        // participantes apuntados (jugador: solo si cambia en este torneo)
          cuadro?: [[mazoA, mazoB|null], ...],     // primera ronda; null = pase directo
          imagen?,                                 // bracket original (torneos antiguos)
          partidas: [[ronda, mazoA, mazoB, ganador 0|1|null], ...]
@@ -78,15 +79,29 @@ const TORNEOS = (() => {
         return cache;
     }
 
+    /* ---------- Jugadores ----------
+       Cada mazo tiene un jugador fijo en datos.jugadores; si en un torneo lo
+       llevó otra persona, manda lo apuntado en sus inscritos. */
+    function jugadorDe(datos, t) {
+        const m = new Map(Object.entries(datos.jugadores || {}).filter(([, j]) => j));
+        (t?.inscritos || []).forEach(i => { if (i.mazo && i.jugador) m.set(i.mazo, i.jugador); });
+        return m;
+    }
+
     /* ---------- Cálculo ---------- */
     function calcular(datos) {
         const mazos = new Map();
+        const jugadores = new Map();   // jugador -> récord sumando todos sus mazos
         const torneos = [];
+        const jugador = (n) => {
+            if (!jugadores.has(n)) jugadores.set(n, { nombre: n, mazos: new Set(), torneos: new Set(), partidas: 0, victorias: 0, derrotas: 0, titulos: 0 });
+            return jugadores.get(n);
+        };
 
         const mazo = (n) => {
             if (!mazos.has(n)) {
                 mazos.set(n, {
-                    nombre: n, visible: visible(n), dudoso: dudoso(n), info: infoMazo(n),
+                    nombre: n, visible: visible(n), dudoso: dudoso(n), info: infoMazo(n), jugador: datos.jugadores?.[n] || null,
                     torneos: 0, participaciones: 0, partidas: 0, victorias: 0, derrotas: 0,
                     titulos: 0, finales: 0, semis: 0, mejor: { valor: -1000, texto: '' },
                     historial: [], rivales: new Map(),
@@ -103,10 +118,19 @@ const TORNEOS = (() => {
             const campeon = terminado ? final[1 + final[3]] : null;
             const finalista = terminado ? final[2 - final[3]] : null;
             const porMazo = new Map();
+            const deQuien = jugadorDe(datos, t);
 
             t.partidas.filter(jugada).forEach(([ronda, a, b, g]) => {
                 [[a, b, g === 0], [b, a, g === 1]].forEach(([yo, rival, gano]) => {
                     const m = mazo(yo);
+                    const quien = deQuien.get(yo);
+                    if (quien) {
+                        const j = jugador(quien);
+                        j.mazos.add(yo);
+                        j.torneos.add(t.id);
+                        j.partidas++;
+                        gano ? j.victorias++ : j.derrotas++;
+                    }
                     m.partidas++;
                     gano ? m.victorias++ : m.derrotas++;
                     const rv = m.rivales.get(rival) || { v: 0, d: 0 };
@@ -139,7 +163,7 @@ const TORNEOS = (() => {
 
             const inscritos = t.inscritos || [];
             torneos.push({
-                ...t, estado: est, terminado, total, campeon, finalista, inscritos,
+                ...t, estado: est, terminado, total, campeon, finalista, inscritos, jugadorDe: deQuien,
                 jugadores: inscritos.length || t.partidas.filter(p => p[0] === 1).length * 2,
                 pendientes: t.partidas.filter(p => !jugada(p)).length,
                 rondas: Array.from({ length: Math.max(...t.partidas.map(p => p[0]), 0) }, (_, i) => ({
@@ -152,6 +176,10 @@ const TORNEOS = (() => {
         mazos.forEach(m => {
             m.porcentaje = m.partidas ? m.victorias / m.partidas : 0;
         });
+        torneos.forEach(t => { if (t.campeon && t.jugadorDe.has(t.campeon)) jugador(t.jugadorDe.get(t.campeon)).titulos++; });
+        jugadores.forEach(j => {
+            j.porcentaje = j.partidas ? j.victorias / j.partidas : 0;
+        });
 
         const terminados = torneos.filter(t => t.terminado);
         const totales = {
@@ -162,7 +190,7 @@ const TORNEOS = (() => {
         };
 
         return {
-            torneos, terminados, mazos, totales, borrador: usandoBorrador(), datos,
+            torneos, terminados, mazos, jugadores, totales, borrador: usandoBorrador(), datos,
             proximo: torneos.filter(t => !t.terminado).slice(-1)[0] || null,
             ultimo: terminados[terminados.length - 1] || null,
         };
@@ -212,7 +240,7 @@ const TORNEOS = (() => {
     document.addEventListener('DOMContentLoaded', marcarTierlist);
 
     return {
-        cargar, calcular, infoMazo, avatar, etiqueta, enlaceMazo, pct, visible, dudoso, nombreRonda, rondasTotales, estado, jugada, fechaTexto,
+        cargar, calcular, jugadorDe, infoMazo, avatar, etiqueta, enlaceMazo, pct, visible, dudoso, nombreRonda, rondasTotales, estado, jugada, fechaTexto,
         BORRADOR_KEY, USAR_BORRADOR_KEY,
         borrador, usandoBorrador,
         nombresTierlist: () => [...tierlist().keys()],
