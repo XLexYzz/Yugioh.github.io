@@ -199,6 +199,8 @@
         const partes = [];
         if (datos.borrador) partes.push('Estás viendo el <strong>borrador del editor</strong>, no los datos publicados.');
         if (datos.totales.dudosos) partes.push(`${datos.totales.dudosos} mazos están <strong>por confirmar</strong> (marcados con ?): su nombre describe la ilustración del bracket. <a href="./editor.html">Corregirlos en el editor</a>.`);
+        // La casilla empieza oculta: solo se muestra si hay mazos por confirmar que filtrar
+        if (datos.totales.dudosos) $('statsPending').closest('label').hidden = false;
         if (partes.length) {
             aviso.innerHTML = partes.join(' ');
             aviso.hidden = false;

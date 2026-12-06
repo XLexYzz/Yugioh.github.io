@@ -29,7 +29,7 @@ for dirpath, _, files in os.walk(ROOT):
             ok = False
 
 # imágenes de la página de herramientas/video
-for f in ["img/video-1.jpg", "img/video-2.jpg", "img/video-3.jpg",
+for f in ["img/video-1.webp", "img/video-2.webp", "img/video-3.webp",
           "img/hero.svg", "img/og-image.png", "img/icon-192.png",
           "img/icon-512.png", "img/icon-maskable-512.png",
           "img/apple-touch-icon.png", "manifest.webmanifest",

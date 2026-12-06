@@ -18,7 +18,7 @@ def record(mazo):
     v = d = 0
     for t in DATOS["torneos"]:
         for _, a, b, g in t["partidas"]:
-            if mazo in (a, b):
+            if mazo in (a, b) and g in (0, 1):  # las partidas sin jugar no cuentan
                 gano = (a == mazo and g == 0) or (b == mazo and g == 1)
                 v += gano
                 d += not gano
@@ -32,7 +32,8 @@ def campeon(t):
 
 
 KAIBA = record("Kaiba")
-ULTIMO = campeon(DATOS["torneos"][-1])
+# Último torneo terminado (puede haber uno en inscripción o en juego al final)
+ULTIMO = campeon([t for t in DATOS["torneos"] if t.get("estado", "terminado") == "terminado"][-1])
 PRIMERO = campeon(DATOS["torneos"][0])
 
 BASE = os.environ.get("XYZ_E2E_BASE", "http://localhost:8765")
@@ -216,8 +217,11 @@ with sync_playwright() as p:
     check(page.inner_text(".scoreline .score-w") == str(KAIBA[0]) and page.inner_text(".scoreline .score-l") == str(KAIBA[1]), f"estadísticas: Kaiba {KAIBA[0]}-{KAIBA[1]}")
     filas = page.locator("#statsBody tr[data-mazo]").count()
     check(filas > 50, f"estadísticas: ranking con {filas} mazos")
-    page.uncheck("#statsPending")
-    check(page.locator("#statsBody .pending").count() == 0, "estadísticas: ocultar mazos por confirmar")
+    if page.is_visible("#statsPending"):
+        page.uncheck("#statsPending")
+        check(page.locator("#statsBody .pending").count() == 0, "estadísticas: ocultar mazos por confirmar")
+    else:
+        check(page.locator("#statsBody .pending").count() == 0, "estadísticas: sin mazos por confirmar, la casilla está oculta")
     page.fill("#statsSearch", "nash")
     check(page.locator("#statsBody tr[data-mazo]").count() == 1, "estadísticas: buscador")
     page.locator("#statsBody tr[data-mazo]").first.click()
@@ -239,6 +243,11 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)
     check(page.locator(".modal.active").count() == 1, "torneos: abre la imagen original")
     page.keyboard.press("Escape")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=BASE)
+    page.click("[data-copiar]")
+    page.wait_for_timeout(300)
+    copiado = page.evaluate("navigator.clipboard.readText()")
+    check(copiado.endswith("/porfolio/torneos.html#torneo-3"), f"torneos: copiar enlace al torneo ({copiado})")
     page.screenshot(path=f"{OUT}/d-torneos.png")
 
     # Tierlist con récord
@@ -421,7 +430,7 @@ with sync_playwright() as p:
     page.locator(".tour-picker [role=tab]", has_text="Torneo de prueba").click()
     check("KAIBA" in page.inner_text(".tour-champ").upper(), "web con borrador: campeón del torneo nuevo")
     page.screenshot(path=f"{OUT}/d-torneo-nuevo.png")
-    page.locator(".tour-picker [role=tab]", has_text="Torneo 1").first.click()
+    page.click("#tab-1")  # por id: "Torneo 1" también coincide con "Torneo 16"
     check("Ana" in page.inner_text(".tour-view") and "Luis" in page.inner_text(".tour-view"), "web con borrador: jugadores en un torneo antiguo")
     page.goto(f"{BASE}/porfolio/estadisticas.html"); page.wait_for_load_state("networkidle")
     page.wait_for_selector("#playersBox:not([hidden])")

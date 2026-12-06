@@ -82,14 +82,18 @@ else:
 print("== miniaturas YouTube ==")
 yt_ids = ["NyfbetvDGgA", "q0q90zCd6gE", "-LnD1uxP7EA"]
 for i, vid in enumerate(yt_ids, start=1):
-    dst = os.path.join(IMG_DIR, f"video-{i}.jpg")
-    if not os.path.exists(dst):
-        fetch(f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg", dst)
-    img = Image.open(dst).convert("RGB")
+    dst = os.path.join(IMG_DIR, f"video-{i}.webp")
+    if os.path.exists(dst):
+        print(f"  ok video-{i}.webp ({os.path.getsize(dst) / 1024:.0f} KB)")
+        continue
+    tmp = os.path.join(IMG_DIR, f"video-{i}.jpg")
+    fetch(f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg", tmp)
+    img = Image.open(tmp).convert("RGB")
     if img.width > 960:
         img = img.resize((960, int(img.height * 960 / img.width)), Image.LANCZOS)
-    img.save(dst, "JPEG", quality=82, optimize=True)
-    print(f"  -> video-{i}.jpg  {img.width}x{img.height}  "
+    img.save(dst, "WEBP", quality=80, method=6)
+    os.remove(tmp)
+    print(f"  -> video-{i}.webp  {img.width}x{img.height}  "
           f"{os.path.getsize(dst) / 1024:.0f} KB")
 
 # ---------------------------------------------------------------- iconos PWA

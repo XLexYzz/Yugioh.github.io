@@ -5,7 +5,7 @@
    - fuentes de Google: caché sin caducidad
    Aumenta SHELL_VERSION al cambiar el contenido de la cáscara.
 */
-const SHELL_VERSION = 'v13';
+const SHELL_VERSION = 'v14';
 const CACHE_SHELL = `xyz-shell-${SHELL_VERSION}`;
 const CACHE_STATIC = `xyz-static-${SHELL_VERSION}`;
 // Imágenes y datos de cartas de YGOPRODeck: se conservan entre versiones
@@ -50,9 +50,9 @@ const SHELL = [
     './img/og-image.png',
     './img/apple-touch-icon.png',
     './img/icon-192.png',
-    './img/video-1.jpg',
-    './img/video-2.jpg',
-    './img/video-3.jpg',
+    './img/video-1.webp',
+    './img/video-2.webp',
+    './img/video-3.webp',
     './banlist/Untitled Banlist.lflist.conf'
 ];
 

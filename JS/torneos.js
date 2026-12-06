@@ -55,6 +55,7 @@
                     <span class="tour-champ-sub">Ganó la final a ${TORNEOS.etiqueta(t.finalista)}${campeon ? `. Lleva ${campeon.titulos} ${campeon.titulos === 1 ? 'título' : 'títulos'}` : ''}</span>
                 </a>` : cabeceraEstado(t)}
                 <div class="tour-actions">
+                    <button type="button" class="button button-secondary" data-copiar="${t.id}">Copiar enlace</button>
                     ${t.imagen ? `<button type="button" class="button button-secondary" data-original="${t.id}">Ver imagen original</button>` : ''}
                     <a class="button button-secondary" href="./editor.html#torneo-${t.id}">${t.terminado ? 'Corregir resultados' : 'Gestionar torneo'}</a>
                 </div>
@@ -90,6 +91,19 @@
     view.addEventListener('mouseover', (e) => rastro(e.target.closest('.slot')?.dataset.mazo));
     view.addEventListener('focusin', (e) => rastro(e.target.closest('.slot')?.dataset.mazo));
     view.addEventListener('mouseleave', () => rastro(null));
+
+    // Copiar el enlace directo a este torneo (#torneo-N)
+    view.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-copiar]');
+        if (!b) return;
+        const url = `${location.origin}${location.pathname}#torneo-${b.dataset.copiar}`;
+        try {
+            await navigator.clipboard.writeText(url);
+            mostrarToast('Enlace al torneo copiado');
+        } catch {
+            prompt('Copia el enlace:', url);
+        }
+    });
 
     view.addEventListener('click', (e) => {
         const b = e.target.closest('[data-original]');
