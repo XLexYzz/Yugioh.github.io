@@ -14,6 +14,8 @@
     "Axel": "abdur",
     "Bakura": "ivan",
     "Battlewasp": "ivan",
+    "Bestias-Gladiador": "ivan",
+    "Blitzclique": "hamudi",
     "Bruno": "abdur",
     "Centurion": "abdur",
     "Chazz": "abdur",
@@ -25,6 +27,7 @@
     "Dino": "ivan",
     "Diva": "hamudi",
     "Dracotail": "ivan",
+    "Dragunity": "ahmed",
     "Drytron": "abdur",
     "Elfnote": "abdur",
     "Enneacraft": "hamudi",
@@ -34,6 +37,7 @@
     "Floowandereeze": "ahmed",
     "Gem": "ivan",
     "Ghost": "ahmed",
+    "Ghostrick": "ivan",
     "Ghoti": "ivan",
     "Goblin Biker": "abdur",
     "Gongenzaka": "ivan",
@@ -50,6 +54,8 @@
     "Kaiba": "abdur",
     "Kaiba(H)": "hamudi",
     "Kaito": "ahmed",
+    "Kalin": "abdur",
+    "Kashtira": "hamudi",
     "Kewl Tune": "ivan",
     "Labyrinth": "ahmed",
     "Lightsworn": "ivan",
@@ -77,6 +83,7 @@
     "Quatro": "ivan",
     "Rescue-ACE": "abdur",
     "Revolver": "abdur",
+    "Rikka": "abdur",
     "Roboppy": "abdur",
     "Ryzeal": "ahmed",
     "Scareclaw": "ahmed",
@@ -100,6 +107,7 @@
     "Viper": "ivan",
     "Voiceless Voice": "abdur",
     "White Forest": "abdur",
+    "Witchcrafter": "abdur",
     "Yubel": "ahmed",
     "Yugi": "ahmed",
     "Yugo": "ivan",
@@ -110,7 +118,8 @@
     "Yuto": "abdur",
     "z-one": "ivan",
     "Zane": "ahmed",
-    "Zarc": "ahmed"
+    "Zarc": "ahmed",
+    "Zombi": "ivan"
   },
   "torneos": [
     {
@@ -583,6 +592,32 @@
         [3,"Kaito","Kaiba",1],
         [3,"Yubel","Jaden",1],
         [4,"Kaiba","Jaden",0]
+      ]
+    },
+    {
+      "id": 16,
+      "nombre": "Torneo 16",
+      "fecha": "2026-11-29",
+      "estado": "en-juego",
+      "inscritos": [{"mazo":"Blitzclique","jugador":"hamudi"},{"mazo":"Zombi","jugador":"ivan"},{"mazo":"Enneacraft"},{"mazo":"Artmage"},{"mazo":"Yuri"},{"mazo":"Witchcrafter","jugador":"abdur"},{"mazo":"Rikka","jugador":"abdur"},{"mazo":"Marincess"},{"mazo":"Marik"},{"mazo":"Unchained"},{"mazo":"Jack"},{"mazo":"Kashtira","jugador":"hamudi"},{"mazo":"Kalin","jugador":"abdur"},{"mazo":"Yusei"},{"mazo":"Tearlaments"},{"mazo":"Jaden"},{"mazo":"Atem"},{"mazo":"Bestias-Gladiador","jugador":"ivan"},{"mazo":"Snake-Eye"},{"mazo":"Yuto"},{"mazo":"Ghostrick","jugador":"ivan"},{"mazo":"Dragunity","jugador":"ahmed"},{"mazo":"Lightsworn"},{"mazo":"Shun"},{"mazo":"Revolver"},{"mazo":"Maxi"},{"mazo":"Mai"},{"mazo":"Magistus"},{"mazo":"Soulburner"},{"mazo":"Diva"},{"mazo":"Yuma"},{"mazo":"Elfnote"}],
+      "cuadro": [["Blitzclique","Zombi"],["Enneacraft","Artmage"],["Yuri","Witchcrafter"],["Rikka","Marincess"],["Marik","Unchained"],["Jack","Kashtira"],["Kalin","Yusei"],["Tearlaments","Jaden"],["Atem","Bestias-Gladiador"],["Snake-Eye","Yuto"],["Ghostrick","Dragunity"],["Lightsworn","Shun"],["Revolver","Maxi"],["Mai","Magistus"],["Soulburner","Diva"],["Yuma","Elfnote"]],
+      "partidas": [
+        [1,"Blitzclique","Zombi",null],
+        [1,"Enneacraft","Artmage",null],
+        [1,"Yuri","Witchcrafter",null],
+        [1,"Rikka","Marincess",null],
+        [1,"Marik","Unchained",null],
+        [1,"Jack","Kashtira",null],
+        [1,"Kalin","Yusei",null],
+        [1,"Tearlaments","Jaden",null],
+        [1,"Atem","Bestias-Gladiador",null],
+        [1,"Snake-Eye","Yuto",null],
+        [1,"Ghostrick","Dragunity",null],
+        [1,"Lightsworn","Shun",null],
+        [1,"Revolver","Maxi",null],
+        [1,"Mai","Magistus",null],
+        [1,"Soulburner","Diva",null],
+        [1,"Yuma","Elfnote",null]
       ]
     }
   ]
